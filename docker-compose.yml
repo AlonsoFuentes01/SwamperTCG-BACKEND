@@ -1,0 +1,12 @@
+services:
+  backend:
+    build: .
+    container_name: swampertcg-backend
+    ports:
+      - "8080:8080"
+    env_file:
+      - .env
+    environment:
+      PORT: 8080
+      CORS_ORIGINS: http://localhost:5173
+    restart: unless-stopped

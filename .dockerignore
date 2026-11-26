@@ -1,0 +1,11 @@
+.env
+.env.*
+.git
+.gitignore
+.vscode
+.idea
+target/
+*.log
+*.pem
+*.key
+*.session.sql
