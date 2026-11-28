@@ -33,6 +33,10 @@ build/
 .vscode/
 
 .env
+.env.*
+!.env.example
+target/
+*.log
 
 # Sesiones de SQLTools
 *.session.sql

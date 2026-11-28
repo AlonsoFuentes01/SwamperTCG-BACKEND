@@ -63,6 +63,17 @@ public class AuthService {
                 "Credenciales incorrectas"
             ));
 
+        System.out.println("DEBUG Usuario encontrado: " + usuario.getId());
+
+        System.out.println("DEBUG Hash compatible: " +
+            passwordEncoder.matches(
+                request.password(),
+                usuario.getPasswordHash()
+            ));
+
+        System.out.println("DEBUG Rol: " +
+            usuario.getRol().getNombre());
+
         if (!passwordEncoder.matches(
                 request.password(),
                 usuario.getPasswordHash())) {

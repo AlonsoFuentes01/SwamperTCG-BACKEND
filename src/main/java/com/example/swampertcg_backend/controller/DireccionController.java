@@ -1,6 +1,7 @@
 package com.example.swampertcg_backend.controller;
 
 import com.example.swampertcg_backend.assembler.DireccionModelAssembler;
+import com.example.swampertcg_backend.dto.CrearDireccionRequest;
 import com.example.swampertcg_backend.model.Direccion;
 import com.example.swampertcg_backend.services.DireccionService;
 import jakarta.validation.Valid;
@@ -9,6 +10,9 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.hateoas.CollectionModel;
 import org.springframework.hateoas.EntityModel;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
 
 import static org.springframework.hateoas.server.mvc.WebMvcLinkBuilder.*;
@@ -39,6 +43,42 @@ public class DireccionController {
                 methodOn(DireccionController.class).listar(usuarioId)
             ).withSelfRel()
         );
+    }
+
+    @GetMapping("/mias")
+    public List<Direccion> listarMias(@AuthenticationPrincipal Jwt jwt) {
+        return direccionService.listarPorCorreoUsuario(jwt.getSubject());
+    }
+
+    @GetMapping("/mias/{id}")
+    public Direccion buscarMia(
+            @PathVariable Long id,
+            @AuthenticationPrincipal Jwt jwt) {
+        return direccionService.buscarPropia(id, jwt.getSubject());
+    }
+
+    @PostMapping("/mias")
+    public ResponseEntity<Direccion> crearMia(
+            @Valid @RequestBody CrearDireccionRequest datos,
+            @AuthenticationPrincipal Jwt jwt) {
+        Direccion creada = direccionService.crearParaUsuario(jwt.getSubject(), datos);
+        return ResponseEntity.status(HttpStatus.CREATED).body(creada);
+    }
+
+    @PutMapping("/mias/{id}")
+    public Direccion actualizarMia(
+            @PathVariable Long id,
+            @Valid @RequestBody CrearDireccionRequest datos,
+            @AuthenticationPrincipal Jwt jwt) {
+        return direccionService.actualizarPropia(id, jwt.getSubject(), datos);
+    }
+
+    @DeleteMapping("/mias/{id}")
+    public ResponseEntity<Void> eliminarMia(
+            @PathVariable Long id,
+            @AuthenticationPrincipal Jwt jwt) {
+        direccionService.eliminarPropia(id, jwt.getSubject());
+        return ResponseEntity.noContent().build();
     }
 
     @GetMapping("/{id}")

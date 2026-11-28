@@ -1,5 +1,6 @@
 package com.example.swampertcg_backend.services;
 
+import com.example.swampertcg_backend.dto.CrearVentaRequest;
 import com.example.swampertcg_backend.model.DetalleVenta;
 import com.example.swampertcg_backend.model.Direccion;
 import com.example.swampertcg_backend.model.MetodoEnvio;
@@ -17,10 +18,12 @@ import com.example.swampertcg_backend.repository.VentaRepository;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
+import java.util.Comparator;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -48,16 +51,6 @@ public class VentaService {
     private final DireccionRepository direccionRepository;
     private final ProductoRepository productoRepository;
 
-    public record ItemCompra(Long productoId, Integer cantidad) {}
-
-    public record CrearVentaRequest(
-        Long usuarioId,
-        Long metodoPagoId,
-        Long metodoEnvioId,
-        Long direccionId,
-        List<ItemCompra> items
-    ) {}
-
     public List<Venta> listar() {
         return ventaRepository.findAll();
     }
@@ -68,6 +61,32 @@ public class VentaService {
                 HttpStatus.NOT_FOUND,
                 "Venta no encontrada"
             ));
+    }
+
+    public Venta buscarPorIdDeUsuario(Long id, String correo) {
+        Venta venta = buscarPorId(id);
+        if (correo == null || !venta.getUsuario().getCorreo().equalsIgnoreCase(correo.trim())) {
+            throw new ResponseStatusException(
+                HttpStatus.NOT_FOUND,
+                "Venta no encontrada"
+            );
+        }
+        return venta;
+    }
+
+    public List<Venta> listarPorCorreoUsuario(String correo) {
+        if (correo == null || correo.isBlank()) {
+            throw new ResponseStatusException(
+                HttpStatus.UNAUTHORIZED,
+                "No se pudo identificar al usuario autenticado"
+            );
+        }
+        Usuario usuario = usuarioRepository.findByCorreo(correo.trim().toLowerCase(Locale.ROOT))
+            .orElseThrow(() -> new ResponseStatusException(
+                HttpStatus.NOT_FOUND,
+                "Usuario no encontrado"
+            ));
+        return ventaRepository.findByUsuario_IdOrderByFechaDesc(usuario.getId());
     }
 
     public List<Venta> listarPorUsuario(Long usuarioId) {
@@ -81,14 +100,15 @@ public class VentaService {
     }
 
     @Transactional
-    public Venta crearVenta(CrearVentaRequest request) {
+    public Venta crearVenta(String correoUsuario, CrearVentaRequest request) {
         if (request == null
-                || request.usuarioId() == null
+                || correoUsuario == null
+                || correoUsuario.isBlank()
                 || request.metodoPagoId() == null
                 || request.metodoEnvioId() == null) {
             throw new ResponseStatusException(
                 HttpStatus.BAD_REQUEST,
-                "Debe indicar usuario, método de pago y método de envío"
+                "Debe indicar método de pago y método de envío"
             );
         }
 
@@ -99,7 +119,7 @@ public class VentaService {
             );
         }
 
-        Usuario usuario = usuarioRepository.findById(request.usuarioId())
+        Usuario usuario = usuarioRepository.findByCorreo(correoUsuario.trim().toLowerCase(Locale.ROOT))
             .orElseThrow(() -> new ResponseStatusException(
                 HttpStatus.NOT_FOUND,
                 "Usuario no encontrado"
@@ -147,8 +167,8 @@ public class VentaService {
                 : BigDecimal.ZERO;
         }
 
-        Map<Long, Integer> cantidadesPorProducto = new LinkedHashMap<>();
-        for (ItemCompra item : request.items()) {
+        Map<Long, Integer> cantidadesPorProducto = new TreeMap<>();
+        for (CrearVentaRequest.ItemCompra item : request.items()) {
             if (item == null || item.productoId() == null) {
                 throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
@@ -180,7 +200,7 @@ public class VentaService {
             Long productoId = entry.getKey();
             Integer cantidad = entry.getValue();
 
-            Producto producto = productoRepository.findById(productoId)
+            Producto producto = productoRepository.findByIdForUpdate(productoId)
                 .orElseThrow(() -> new ResponseStatusException(
                     HttpStatus.NOT_FOUND,
                     "Producto no encontrado (ID: " + productoId + ")"
@@ -225,7 +245,7 @@ public class VentaService {
             );
         }
 
-        String estadoNormalizado = nuevoEstado.trim().toUpperCase();
+        String estadoNormalizado = nuevoEstado.trim().toUpperCase(Locale.ROOT);
         if (!ESTADOS_VALIDOS.contains(estadoNormalizado)) {
             throw new ResponseStatusException(
                 HttpStatus.BAD_REQUEST,
@@ -233,13 +253,42 @@ public class VentaService {
             );
         }
 
-        Venta venta = buscarPorId(id);
+        Venta venta = ventaRepository.findByIdForUpdate(id)
+            .orElseThrow(() -> new ResponseStatusException(
+                HttpStatus.NOT_FOUND,
+                "Venta no encontrada"
+            ));
         String estadoAnterior = venta.getEstado();
 
-        if ("CANCELADA".equals(estadoNormalizado) && !"CANCELADA".equals(estadoAnterior)) {
-            List<DetalleVenta> detalles = detalleVentaRepository.findByVenta_Id(venta.getId());
+        if (estadoAnterior.equals(estadoNormalizado)) {
+            return venta;
+        }
+
+        boolean transicionPermitida = switch (estadoAnterior) {
+            case "PENDIENTE" -> Set.of("PAGADA", "CANCELADA").contains(estadoNormalizado);
+            case "PAGADA" -> "ENVIADA".equals(estadoNormalizado);
+            case "ENVIADA" -> "ENTREGADA".equals(estadoNormalizado);
+            default -> false;
+        };
+
+        if (!transicionPermitida) {
+            throw new ResponseStatusException(
+                HttpStatus.CONFLICT,
+                "No se permite cambiar la venta de " + estadoAnterior + " a " + estadoNormalizado
+            );
+        }
+
+        if ("CANCELADA".equals(estadoNormalizado)) {
+            List<DetalleVenta> detalles = detalleVentaRepository.findByVenta_Id(venta.getId())
+                .stream()
+                .sorted(Comparator.comparing(detalle -> detalle.getProducto().getId()))
+                .toList();
             for (DetalleVenta detalle : detalles) {
-                Producto producto = detalle.getProducto();
+                Producto producto = productoRepository.findByIdForUpdate(detalle.getProducto().getId())
+                    .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Producto asociado a la venta no encontrado"
+                    ));
                 producto.setStock(producto.getStock() + detalle.getCantidad());
                 productoRepository.save(producto);
             }

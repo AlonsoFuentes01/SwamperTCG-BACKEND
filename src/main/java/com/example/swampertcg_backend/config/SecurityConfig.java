@@ -48,6 +48,48 @@ public class SecurityConfig {
                 ).permitAll()
 
                 .requestMatchers(
+                    HttpMethod.GET,
+                    "/api/imagenes",
+                    "/api/imagenes/**",
+                    "/api/metodos-pago",
+                    "/api/metodos-pago/**",
+                    "/api/metodos-envio",
+                    "/api/metodos-envio/**",
+                    "/api/regiones",
+                    "/api/regiones/**",
+                    "/api/comunas",
+                    "/api/comunas/**"
+                ).permitAll()
+
+                .requestMatchers(
+                    HttpMethod.GET,
+                    "/api/direcciones/mias",
+                    "/api/direcciones/mias/**",
+                    "/api/ventas/mias",
+                    "/api/ventas/mias/**"
+                ).hasAnyRole("ADMIN", "CLIENTE")
+
+                .requestMatchers(
+                    HttpMethod.POST,
+                    "/api/direcciones/mias"
+                ).hasAnyRole("ADMIN", "CLIENTE")
+
+                .requestMatchers(
+                    HttpMethod.PUT,
+                    "/api/direcciones/mias/**"
+                ).hasAnyRole("ADMIN", "CLIENTE")
+
+                .requestMatchers(
+                    HttpMethod.DELETE,
+                    "/api/direcciones/mias/**"
+                ).hasAnyRole("ADMIN", "CLIENTE")
+
+                .requestMatchers(
+                    HttpMethod.POST,
+                    "/api/ventas"
+                ).hasAnyRole("ADMIN", "CLIENTE")
+
+                .requestMatchers(
                     HttpMethod.POST,
                     "/api/auth/login",
                     "/api/auth/register"

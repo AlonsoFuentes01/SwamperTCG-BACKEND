@@ -11,6 +11,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.beans.factory.annotation.Value;
+import java.util.Locale;
 
 @Configuration
 @ConditionalOnProperty(
@@ -29,7 +30,15 @@ public class AdminInitializer {
 
         return args -> {
 
-            if (usuarioRepository.existsByCorreo(correo)) {
+            if (correo == null || correo.isBlank()) {
+                throw new IllegalArgumentException(
+                    "ADMIN_EMAIL debe tener un correo válido"
+                );
+            }
+
+            String correoNormalizado = correo.trim().toLowerCase(Locale.ROOT);
+
+            if (usuarioRepository.existsByCorreo(correoNormalizado)) {
                 System.out.println("El usuario ya existe");
                 return;
             }
@@ -51,7 +60,7 @@ public class AdminInitializer {
             Usuario admin = new Usuario();
 
             admin.setNombre("Administrador");
-            admin.setCorreo(correo);
+            admin.setCorreo(correoNormalizado);
             admin.setPasswordHash(
                 passwordEncoder.encode(password)
             );

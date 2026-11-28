@@ -1,5 +1,6 @@
 package com.example.swampertcg_backend.services;
 
+import com.example.swampertcg_backend.dto.CrearDireccionRequest;
 import com.example.swampertcg_backend.model.Comuna;
 import com.example.swampertcg_backend.model.Direccion;
 import com.example.swampertcg_backend.model.Usuario;
@@ -7,6 +8,7 @@ import com.example.swampertcg_backend.repository.ComunaRepository;
 import com.example.swampertcg_backend.repository.DireccionRepository;
 import com.example.swampertcg_backend.repository.UsuarioRepository;
 import java.util.List;
+import java.util.Locale;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -36,12 +38,61 @@ public class DireccionService {
         return direccionRepository.findByUsuario_Id(usuarioId);
     }
 
+    public List<Direccion> listarPorCorreoUsuario(String correo) {
+        Usuario usuario = buscarUsuarioPorCorreo(correo);
+        return direccionRepository.findByUsuario_Id(usuario.getId());
+    }
+
     public Direccion buscarPorId(Long id) {
         return direccionRepository.findById(id)
             .orElseThrow(() -> new ResponseStatusException(
                 HttpStatus.NOT_FOUND,
                 "Dirección no encontrada"
             ));
+    }
+
+    public Direccion buscarPropia(Long id, String correo) {
+        Direccion direccion = buscarPorId(id);
+        Usuario usuario = buscarUsuarioPorCorreo(correo);
+        if (!direccion.getUsuario().getId().equals(usuario.getId())) {
+            throw new ResponseStatusException(
+                HttpStatus.NOT_FOUND,
+                "Dirección no encontrada"
+            );
+        }
+        return direccion;
+    }
+
+    @Transactional
+    public Direccion crearParaUsuario(String correo, CrearDireccionRequest datos) {
+        Usuario usuario = buscarUsuarioPorCorreo(correo);
+        Comuna comuna = comunaRepository.findById(datos.comunaId())
+            .orElseThrow(() -> new ResponseStatusException(
+                HttpStatus.NOT_FOUND,
+                "Comuna no encontrada"
+            ));
+
+        Direccion direccion = new Direccion();
+        aplicarDatos(direccion, datos, comuna);
+        direccion.setUsuario(usuario);
+        return direccionRepository.save(direccion);
+    }
+
+    @Transactional
+    public Direccion actualizarPropia(Long id, String correo, CrearDireccionRequest datos) {
+        Direccion direccion = buscarPropia(id, correo);
+        Comuna comuna = comunaRepository.findById(datos.comunaId())
+            .orElseThrow(() -> new ResponseStatusException(
+                HttpStatus.NOT_FOUND,
+                "Comuna no encontrada"
+            ));
+        aplicarDatos(direccion, datos, comuna);
+        return direccionRepository.save(direccion);
+    }
+
+    @Transactional
+    public void eliminarPropia(Long id, String correo) {
+        direccionRepository.delete(buscarPropia(id, correo));
     }
 
     @Transactional
@@ -90,6 +141,27 @@ public class DireccionService {
                 HttpStatus.NOT_FOUND,
                 "Usuario no encontrado"
             ));
+    }
+
+    private Usuario buscarUsuarioPorCorreo(String correo) {
+        if (correo == null || correo.isBlank()) {
+            throw new ResponseStatusException(
+                HttpStatus.UNAUTHORIZED,
+                "No se pudo identificar al usuario autenticado"
+            );
+        }
+        return usuarioRepository.findByCorreo(correo.trim().toLowerCase(Locale.ROOT))
+            .orElseThrow(() -> new ResponseStatusException(
+                HttpStatus.NOT_FOUND,
+                "Usuario no encontrado"
+            ));
+    }
+
+    private void aplicarDatos(Direccion direccion, CrearDireccionRequest datos, Comuna comuna) {
+        direccion.setCalle(datos.calle().trim());
+        direccion.setNumero(datos.numero().trim());
+        direccion.setDepartamento(limpiarDepartamento(datos.departamento()));
+        direccion.setComuna(comuna);
     }
 
     private Comuna resolverComuna(Direccion datos) {

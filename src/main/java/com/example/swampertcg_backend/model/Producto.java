@@ -44,4 +44,5 @@ public class Producto {
     @NotNull
     @Column(nullable = false)
     private Boolean destacada = false;
+
 }
