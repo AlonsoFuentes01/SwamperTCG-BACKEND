@@ -95,6 +95,8 @@ public class SecurityConfig {
                     "/api/auth/register"
                 ).permitAll()
 
+                .requestMatchers("/api/mazos/mias", "/api/mazos/mias/**").hasAnyRole("ADMIN", "CLIENTE")
+
                 .anyRequest().hasRole("ADMIN")
             )
 
